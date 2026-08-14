@@ -8,7 +8,7 @@ const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:5000';
 type TypingData = { senderId: string };
 
 export function useSocket() {
-  const token = useAppSelector((s) => s.auth.token);
+  const isAuthenticated = useAppSelector((s) => s.auth.isAuthenticated);
   const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [onlineUsers, setOnlineUsers] = useState<string[]>([]);
@@ -17,12 +17,12 @@ export function useSocket() {
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    if (!token) return;
+    if (!isAuthenticated) return;
 
     const socket = io(SOCKET_URL, {
-      auth: { token },
       transports: ['websocket'],
       autoConnect: true,
+      withCredentials: true,
     });
     socketRef.current = socket;
 
@@ -62,7 +62,7 @@ export function useSocket() {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [token]);
+  }, [isAuthenticated]);
 
   const emitListening = useCallback((data: { songId: string; songTitle: string; artist: string; coverImage: string }) => {
     socketRef.current?.emit('activity:listening', data);

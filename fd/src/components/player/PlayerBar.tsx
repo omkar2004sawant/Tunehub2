@@ -1,19 +1,5 @@
-import { useRef, useEffect } from 'react';
-import {
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  Shuffle,
-  Repeat,
-  Repeat1,
-  Volume2,
-  VolumeX,
-  Volume1,
-  Heart,
-  ListMusic,
-  Mic2,
-} from 'lucide-react';
+import { useRef, useEffect, useState, useCallback } from 'react';
+import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1, Volume2, VolumeX, Volume1, Heart, ListMusic, Mic as Mic2 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import {
   togglePlay,
@@ -27,6 +13,8 @@ import {
   cycleRepeat,
 } from '@/features/player/playerSlice';
 import { toggleQueuePanel } from '@/features/ui/uiSlice';
+import { songsApi } from '@/features/music/musicService';
+import { useSocket } from '@/hooks/useSocket';
 import { formatDuration } from '@/utils/format';
 import { cn } from '@/utils/cn';
 
@@ -44,6 +32,10 @@ export function PlayerBar() {
     repeatMode,
   } = useAppSelector((s) => s.player);
   const queuePanelOpen = useAppSelector((s) => s.ui.queuePanelOpen);
+  const { emitListening, stopListening } = useSocket();
+  const [isLiked, setIsLiked] = useState(false);
+  const [likeLoading, setLikeLoading] = useState(false);
+  const lastEmittedSongRef = useRef<string | null>(null);
 
   // Sync audio element with play/pause state
   useEffect(() => {
@@ -61,6 +53,46 @@ export function PlayerBar() {
       audioRef.current.volume = isMuted ? 0 : volume;
     }
   }, [volume, isMuted]);
+
+  // Emit live listening activity when song changes or playback starts/stops
+  useEffect(() => {
+    if (!currentSong) {
+      stopListening();
+      lastEmittedSongRef.current = null;
+      return;
+    }
+
+    if (isPlaying) {
+      if (lastEmittedSongRef.current !== currentSong._id) {
+        emitListening({
+          songId: currentSong._id,
+          songTitle: currentSong.title,
+          artist: currentSong.artist,
+          coverImage: currentSong.coverImage,
+        });
+        lastEmittedSongRef.current = currentSong._id;
+      }
+    } else {
+      stopListening();
+      lastEmittedSongRef.current = null;
+    }
+  }, [currentSong, isPlaying, emitListening, stopListening]);
+
+  // Stop listening activity on unmount
+  useEffect(() => {
+    return () => {
+      stopListening();
+    };
+  }, [stopListening]);
+
+  // Track liked state from current song
+  useEffect(() => {
+    if (currentSong) {
+      setIsLiked(currentSong.likedBy?.includes(currentSong._id) || false);
+    } else {
+      setIsLiked(false);
+    }
+  }, [currentSong]);
 
   const handleTimeUpdate = () => {
     if (audioRef.current) {
@@ -92,6 +124,20 @@ export function PlayerBar() {
     }
     dispatch(setCurrentTime(newTime));
   };
+
+  const handleLike = useCallback(async () => {
+    if (!currentSong || likeLoading) return;
+    setLikeLoading(true);
+    const prevLiked = isLiked;
+    setIsLiked(!prevLiked);
+    try {
+      await songsApi.like(currentSong._id);
+    } catch {
+      setIsLiked(prevLiked);
+    } finally {
+      setLikeLoading(false);
+    }
+  }, [currentSong, isLiked, likeLoading]);
 
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
   const VolumeIcon = isMuted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
@@ -126,8 +172,15 @@ export function PlayerBar() {
                     {currentSong.artist}
                   </p>
                 </div>
-                <button className="hidden sm:flex p-2 text-gray-400 hover:text-primary-400 transition-colors">
-                  <Heart size={16} />
+                <button
+                  onClick={handleLike}
+                  disabled={likeLoading}
+                  className={cn(
+                    'hidden sm:flex p-2 transition-colors',
+                    isLiked ? 'text-primary-400' : 'text-gray-400 hover:text-primary-400'
+                  )}
+                >
+                  <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} />
                 </button>
               </>
             ) : (

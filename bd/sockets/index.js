@@ -20,9 +20,17 @@ export function initSocket(server) {
     },
   });
 
-  // JWT authentication middleware
+  // JWT authentication middleware — accepts token from auth handshake or httpOnly cookie
   io.use(async (socket, next) => {
-    const token = socket.handshake.auth?.token;
+    let token = socket.handshake.auth?.token;
+
+    // Fall back to cookie-based auth (httpOnly cookies set by the REST API)
+    if (!token && socket.handshake.headers?.cookie) {
+      const cookies = socket.handshake.headers.cookie;
+      const match = cookies.match(/(?:^|;\s*)token=([^;]+)/);
+      if (match) token = decodeURIComponent(match[1]);
+    }
+
     if (!token) {
       return next(new Error('Not authorized — no token'));
     }
