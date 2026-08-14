@@ -1,0 +1,14 @@
+import { v2 as cloudinary } from 'cloudinary';
+import config from './index.js';
+
+cloudinary.config({
+  cloud_name: config.cloudinary.cloudName,
+  api_key: config.cloudinary.apiKey,
+  api_secret: config.cloudinary.apiSecret,
+});
+
+export default cloudinary;
+
+export const AUDIO_FOLDER = 'tunehub/audio';
+export const COVER_FOLDER = 'tunehub/covers';
+export const AVATAR_FOLDER = 'tunehub/avatars';
